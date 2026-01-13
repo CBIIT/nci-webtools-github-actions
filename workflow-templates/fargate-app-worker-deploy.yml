@@ -16,7 +16,7 @@
 # REQUIRED CUSTOMIZATION:
 #   - Line 28: Replace 'my-app' with your application name
 #   - Line 31: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
-#   - Line 37-38: Adjust ECS worker CPU/memory for your workload
+#   - Line 37-38: Adjust ECS worker CPU/memory for your workload, or remove if retrieved from SSM parameter store
 #   - Line 77: Update SSM parameter path if not using '/analysistools/'
 #   - Line 119, 132: Verify docker file paths match your repository
 #   - Line 53-55: Update version/date extraction if not using branch naming convention
@@ -108,7 +108,7 @@ jobs:
             ["ecs_cluster"]="ECS_CLUSTER"
             ["ecs_web_task"]="ECS_WEB_TASK"
             ["ecs_web_service"]="ECS_WEB_SERVICE"
-            ["worker/ecs_task"]="ECS_WORKER_TASK"
+            ["ecs_worker_task"]="ECS_WORKER_TASK"
             ["role_arn"]="ROLE_ARN"
             ["efs_filesystem_id"]="EFS_FILESYSTEM_ID"
             ["efs_access_point_id"]="EFS_ACCESS_POINT_ID"
@@ -170,42 +170,36 @@ jobs:
         run: |
           echo "Substituting web task definition variables"
           envsubst < $TASK_DEFINITION_TEMPLATE_PATH/web.yml > web.yml
-        env:
-          ECS_WEB_TASK: ${{ env.ECS_WEB_TASK }}
-          ECS_WEB_TASK_CPU_UNITS: ${{ env.ECS_WEB_TASK_CPU_UNITS }}
-          ECS_WEB_TASK_MEMORY_UNITS: ${{ env.ECS_WEB_TASK_MEMORY_UNITS }}
-          ROLE_ARN: ${{ env.ROLE_ARN }}
-          EFS_FILESYSTEM_ID: ${{ env.EFS_FILESYSTEM_ID }}
-          EFS_ACCESS_POINT_ID: ${{ env.EFS_ACCESS_POINT_ID }}
-          FRONTEND_CONTAINER_PORT: ${{ env.FRONTEND_CONTAINER_PORT }}
-          BACKEND_CONTAINER_PORT: ${{ env.BACKEND_CONTAINER_PORT }}
-          FRONTEND_IMAGE_LATEST: ${{ env.FRONTEND_IMAGE_LATEST }}
-          BACKEND_IMAGE_LATEST: ${{ env.BACKEND_IMAGE_LATEST }}
-          AWS_REGION: ${{ env.AWS_REGION }}
-          TIER: ${{ env.TIER }}
-          APP: ${{ env.APP }}
-          ENVIRONMENT_TIER: ${{ env.ENVIRONMENT_TIER }}
-          LOG_LEVEL: ${{ env.LOG_LEVEL }}
+
+      - name: Substitute worker task definition variables
+        id: substitute-worker-task-definition
+        run: |
+          echo "Substituting worker task definition variables"
+          envsubst < $TASK_DEFINITION_TEMPLATE_PATH/worker.yml > worker.yml
 
       - name: Print rendered web task definition
         run: |
           echo "Rendered web Task Definition:"
           cat web.yml
 
-      - name: Register web task definition
-        id: register-web
+      - name: Print rendered worker task definition
         run: |
-          arn=$(aws ecs register-task-definition --cli-input-yaml file://web.yml --query "taskDefinition.taskDefinitionArn" --output text)
-          echo "WEB_TASK_DEF_ARN=$arn" >> $GITHUB_ENV
+          echo "Rendered Worker Task Definition:"
+          cat worker.yml
+
+      - name: Register task definitions
+        run: |
+          aws ecs register-task-definition --cli-input-yaml file://web.yml
+          aws ecs register-task-definition --cli-input-yaml file://worker.yml
 
       - name: Update web service
         run: |
           aws ecs update-service \
               --cluster ${{ env.ECS_CLUSTER }} \
               --service ${{ env.ECS_WEB_SERVICE }} \
-              --task-definition $WEB_TASK_DEF_ARN \
+              --task-definition ${{ env.ECS_WEB_TASK }} \
               --desired-count 1 \
-              --propagateTags TASK_DEFINITION \
+              --propagate-tags TASK_DEFINITION \
               --force-new-deployment
 
       # - name: Wait for service stability
@@ -213,34 +207,6 @@ jobs:
       #     aws ecs wait services-stable \
       #         --cluster ${{ env.ECS_CLUSTER }} \
       #         --services ${{ env.ECS_WEB_SERVICE }}
-
-      - name: Substitute worker task definition variables
-        id: substitute-worker-task-definition
-        run: |
-          echo "Substituting worker task definition variables"
-          envsubst < $TASK_DEFINITION_TEMPLATE_PATH/worker.yml > worker.yml
-        env:
-          ECS_WORKER_TASK: ${{ env.ECS_WORKER_TASK }}
-          ECS_WORKER_CPU_UNITS: ${{ env.ECS_WORKER_CPU_UNITS }}
-          ECS_WORKER_MEMORY_UNITS: ${{ env.ECS_WORKER_MEMORY_UNITS }}
-          ROLE_ARN: ${{ env.ROLE_ARN }}
-          EFS_FILESYSTEM_ID: ${{ env.EFS_FILESYSTEM_ID }}
-          EFS_ACCESS_POINT_ID: ${{ env.EFS_ACCESS_POINT_ID }}
-          BACKEND_CONTAINER_PORT: ${{ env.BACKEND_CONTAINER_PORT }}
-          BACKEND_IMAGE_LATEST: ${{ env.BACKEND_IMAGE_LATEST }}
-          AWS_REGION: ${{ env.AWS_REGION }}
-          TIER: ${{ env.TIER }}
-          APP: ${{ env.APP }}
-          ENVIRONMENT_TIER: ${{ env.ENVIRONMENT_TIER }}
-          LOG_LEVEL: ${{ env.LOG_LEVEL }}
-
-      - name: Print rendered worker task definition
-        run: |
-          echo "Rendered Worker Task Definition:"
-          cat worker.yml
-
-      - name: Register worker task definition
-        run: aws ecs register-task-definition --cli-input-yaml file://worker.yml
 
       - name: Remove old task definitions
         run: |
