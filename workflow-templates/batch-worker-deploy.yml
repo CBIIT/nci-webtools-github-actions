@@ -55,7 +55,7 @@ jobs:
       APP: my-app
       TZ: America/New_York
       AWS_REGION: us-east-1
-      TASK_DEFINITION_TEMPLATE_PATH: .github/aws
+      TASK_DEFINITION_TEMPLATE_PATH: task-definition-examples
       BACKEND_CONTAINER_PORT: 9000
       BATCH_INSTANCE_TYPE: "g5.12xlarge"
       BATCH_CPU_UNITS: 48
@@ -160,13 +160,13 @@ jobs:
           mask-password: true
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v3.12.0
 
       - name: Create and use a new builder instance
         run: docker buildx create --name batch-worker-builder --use
 
       - name: Build and push batch worker image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v6.18.0
         with:
           context: .
           file: docker/batch-worker.dockerfile
