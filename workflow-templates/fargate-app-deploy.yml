@@ -22,7 +22,6 @@
 #
 # OPTIONAL CUSTOMIZATION:
 #   - Line 80-88: Add/remove SSM parameters based on your infrastructure
-#   - Line 184-188: Uncomment to wait for service stability before completing
 #   - Line 218-224: Adjust task definition retention (currently keeps 3 versions)
 #
 # =============================================================================
@@ -190,12 +189,6 @@ jobs:
               --desired-count 1 \
               --propagate-tags TASK_DEFINITION \
               --force-new-deployment
-
-      # - name: Wait for service stability
-      #   run: |
-      #     aws ecs wait services-stable \
-      #         --cluster ${{ env.ECS_CLUSTER }} \
-      #         --services ${{ env.ECS_WEB_SERVICE }}
 
       - name: Remove old task definitions
         run: |
