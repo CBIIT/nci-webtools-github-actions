@@ -175,8 +175,6 @@ jobs:
           tags: |
             ${{ env.BATCH_IMAGE }}
             ${{ env.BATCH_IMAGE_LATEST }}
-          build-args: |
-            BUILDKIT_INLINE_CACHE=1
           cache-from: type=registry,ref=${{ env.BATCH_IMAGE_LATEST }}
           cache-to: type=inline
 
