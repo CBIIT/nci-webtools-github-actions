@@ -6,7 +6,7 @@
 #   Deploys frontend + backend containers to ECS Fargate with separate worker task
 #
 # PREREQUISITES:
-#   - AWS IAM role: github-actions-cicd (with ECR, ECS, SSM permissions)
+#   - AWS IAM role: power-user-github-actions-cicd (with ECR, ECS, SSM permissions)
 #   - GitHub Environment secrets: AWS_ACCOUNT_ID
 #   - ECR repository created
 #   - ECS cluster, services, and task definitions configured
@@ -61,7 +61,7 @@ jobs:
       IMAGE_TIER: ${{ contains(fromJson('["dev","qa"]'), inputs.tier) && 'development' || 'release' }}
       ECS_WORKER_CPU_UNITS: "4 vCPU"
       ECS_WORKER_MEMORY_UNITS: "16 GB"
-      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-cicd
+      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
 
     steps:
       - uses: "actions/checkout@v6.0.1"

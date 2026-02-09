@@ -6,7 +6,7 @@
 #   Deploys a GPU-accelerated batch processing worker to AWS Batch
 #
 # PREREQUISITES:
-#   - AWS IAM role: github-actions-cicd (with ECR, Batch, SSM permissions)
+#   - AWS IAM role: power-user-github-actions-cicd (with ECR, Batch, SSM permissions)
 #   - GitHub Environment secrets: AWS_ACCOUNT_ID
 #   - ECR repository created
 #   - AWS Batch compute environment and job queue configured
@@ -63,7 +63,7 @@ jobs:
       BATCH_MEMORY_UNITS: 190000
       TIER: ${{ inputs.tier }}
       IMAGE_TIER: ${{ contains(fromJson('["dev","qa"]'), inputs.tier) && 'development' || 'release' }}
-      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-cicd
+      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
 
     steps:
       - name: Checkout main repository

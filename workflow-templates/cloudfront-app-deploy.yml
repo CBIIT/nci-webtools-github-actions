@@ -6,7 +6,7 @@
 #   Builds and deploys a static frontend to S3 and invalidates CloudFront cache
 #
 # PREREQUISITES:
-#   - AWS IAM role: github-actions-cicd (with S3, CloudFront, CloudFormation permissions)
+#   - AWS IAM role: power-user-github-actions-cicd (with S3, CloudFront, CloudFormation permissions)
 #   - GitHub Environment secrets: AWS_ACCOUNT_ID
 #   - S3 bucket configured for static website hosting
 #   - CloudFront distribution pointing to S3 bucket
