@@ -48,6 +48,7 @@ permissions:
 
 jobs:
   deploy-fargate-app:
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     environment: ${{ inputs.tier }}
     env:
