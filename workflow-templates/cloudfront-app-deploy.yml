@@ -21,6 +21,10 @@
 # =============================================================================
 
 name: Deploy Frontend
+permissions:
+  id-token: write
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:
@@ -34,10 +38,6 @@ on:
           - qa
           - stage
           - prod
-
-permissions:
-  id-token: write
-  contents: read
 
 jobs:
   deploy-cloudfront:
@@ -60,7 +60,7 @@ jobs:
           role-to-assume: ${{ env.CICD_ROLE_ARN }}
           role-session-name: ${{ env.TIER }}-${{ env.APP }}-deploy-${{ github.ref_name }}
           aws-region: ${{ env.AWS_REGION }}
-      
+
       - name: Build frontend assets
         run: |
           cd client

@@ -28,6 +28,9 @@
 # =============================================================================
 
 name: Deploy Batch Worker
+permissions:
+  id-token: write
+  contents: read
 
 on:
   workflow_dispatch:
@@ -42,10 +45,6 @@ on:
           - qa
           - stage
           - prod
-
-permissions:
-  id-token: write
-  contents: read
 
 jobs:
   deploy-batch-worker:

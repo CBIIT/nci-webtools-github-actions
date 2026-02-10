@@ -20,6 +20,10 @@
 # =============================================================================
 
 name: Deploy ec2 docker app
+permissions:
+  id-token: write
+  contents: read
+
 on:
   workflow_dispatch:
     inputs:
@@ -52,9 +56,6 @@ jobs:
       BACKEND_PORT: 9001
       DOCKER_COMPOSE_TEMPLATE_PATH: docker-compose.deploy.yml
 
-    permissions:
-      id-token: write
-      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@v6.0.1
