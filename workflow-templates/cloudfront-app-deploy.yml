@@ -44,8 +44,22 @@ jobs:
     timeout-minutes: 10
     runs-on: ubuntu-latest
     environment: ${{ inputs.tier }}
+    env:
+      APP: my-app
+      TZ: America/New_York
+      AWS_REGION: us-east-1
+      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
+      TIER: ${{ inputs.tier }}
+
     steps:
       - uses: "actions/checkout@v6.0.1"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v5.1.1
+        with:
+          role-to-assume: ${{ env.CICD_ROLE_ARN }}
+          role-session-name: ${{ env.TIER }}-${{ env.APP }}-deploy-${{ github.ref_name }}
+          aws-region: ${{ env.AWS_REGION }}
       
       - name: Build frontend assets
         run: |
