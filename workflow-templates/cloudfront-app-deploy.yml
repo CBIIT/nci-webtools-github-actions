@@ -7,7 +7,7 @@
 #
 # PREREQUISITES:
 #   - AWS IAM role: power-user-github-actions-cicd (with S3, CloudFront, CloudFormation permissions)
-#   - GitHub Environment secrets: AWS_ACCOUNT_ID
+#   - GitHub Environment vars: AWS_ACCOUNT_ID
 #   - S3 bucket configured for static website hosting
 #   - CloudFront distribution pointing to S3 bucket
 #   - CloudFormation stack with DistributionId output (for dynamic lookup)
@@ -48,7 +48,7 @@ jobs:
       APP: my-app
       TZ: America/New_York
       AWS_REGION: us-east-1
-      CICD_ROLE_ARN: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
+      CICD_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
       TIER: ${{ inputs.tier }}
 
     steps:
