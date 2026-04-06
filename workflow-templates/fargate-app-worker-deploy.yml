@@ -14,16 +14,16 @@
 #   - EFS filesystem and access point (if using shared storage)
 #
 # REQUIRED CUSTOMIZATION:
-#   - Line 28: Replace 'my-app' with your application name
-#   - Line 31: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
-#   - Line 37-38: Adjust ECS worker CPU/memory for your workload, or remove if retrieved from SSM parameter store
-#   - Line 77: Update SSM parameter path if not using '/analysistools/'
-#   - Line 119, 132: Verify docker file paths match your repository
-#   - Line 53-55: Update version/date extraction if not using branch naming convention
+#   - Line 55: Replace 'my-app' with your application name
+#   - Line 58: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
+#   - Line 63-64: Adjust ECS worker CPU/memory for your workload, or remove if retrieved from SSM parameter store
+#   - Line 99: Update SSM parameter path if not using '/analysistools/'
+#   - Line 141, 154: Verify docker file paths match your repository
 #
 # OPTIONAL CUSTOMIZATION:
 #   - Line 80-88: Add/remove SSM parameters based on your infrastructure
 #   - Line 218-224: Adjust task definition retention (currently keeps 3 versions)
+#   - Line 96-100: Only export LOG_LEVEL if used in task definition or application
 #
 # =============================================================================
 
@@ -59,7 +59,6 @@ jobs:
       FRONTEND_CONTAINER_PORT: 80
       BACKEND_CONTAINER_PORT: 8000
       TIER: ${{ inputs.tier }}
-      IMAGE_TIER: ${{ contains(fromJson('["dev","qa"]'), inputs.tier) && 'development' || 'release' }}
       ECS_WORKER_CPU_UNITS: "4 vCPU"
       ECS_WORKER_MEMORY_UNITS: "16 GB"
       CICD_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
@@ -77,18 +76,14 @@ jobs:
       - name: Set dynamic environment variables
         run: |
           BRANCH_NAME=${{ github.ref_name }}
-          VERSION=$(echo "$BRANCH_NAME" | awk -F'_' '{print $2}')
-          DATE=$(echo "$BRANCH_NAME" | awk -F'_' '{print $3}')
-          echo "VERSION=${VERSION:-unknown_version}" >> $GITHUB_ENV
-          echo "DATE=${DATE:-unknown_date}" >> $GITHUB_ENV
 
           TIMESTAMP=$(date +"%Y%m%d%H%M%S")
           REPO=${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.$AWS_REGION.amazonaws.com/$APP
           echo "IMAGE_REPOSITORY=$REPO" >> $GITHUB_ENV
-          echo "FRONTEND_IMAGE=$REPO:$IMAGE_TIER-frontend-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
-          echo "BACKEND_IMAGE=$REPO:$IMAGE_TIER-backend-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
-          echo "FRONTEND_IMAGE_LATEST=$REPO:$IMAGE_TIER-frontend-${{ github.ref_name }}-latest" >> $GITHUB_ENV
-          echo "BACKEND_IMAGE_LATEST=$REPO:$IMAGE_TIER-backend-${{ github.ref_name }}-latest" >> $GITHUB_ENV
+          echo "FRONTEND_IMAGE=$REPO:frontend-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
+          echo "BACKEND_IMAGE=$REPO:backend-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
+          echo "FRONTEND_IMAGE_LATEST=$REPO:frontend-${{ github.ref_name }}-latest" >> $GITHUB_ENV
+          echo "BACKEND_IMAGE_LATEST=$REPO:backend-${{ github.ref_name }}-latest" >> $GITHUB_ENV
           echo "PARAMETER_PATH=/analysistools/${TIER}/${APP}" >> $GITHUB_ENV
           echo "ENVIRONMENT_TIER=${TIER^^}" >> $GITHUB_ENV
 

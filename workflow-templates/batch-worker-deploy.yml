@@ -13,17 +13,16 @@
 #   - SSM parameters stored at: /analysistools/{tier}/{app}/*
 #
 # REQUIRED CUSTOMIZATION:
-#   - Line 26: Replace 'my-app' with your application name
-#   - Line 29: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
-#   - Line 32-35: Adjust batch instance type, CPU, GPU, memory for your workload
-#   - Line 105: Update SSM parameter path if not using '/analysistools/'
-#   - Line 144: Verify docker file path matches your repository
+#   - Line 54: Replace 'my-app' with your application name
+#   - Line 57: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
+#   - Line 59-62: Adjust batch instance type, CPU, GPU, memory for your workload. Remove if retrieved from SSM parameter store.
+#   - Line 131: Update SSM parameter path if not using '/analysistools/'
+#   - Line 170: Verify docker file path matches your repository
 #
 # OPTIONAL CUSTOMIZATION:
-#   - Line 27: Timezone (default: America/New_York)
-#   - Line 37: IMAGE_TIER logic for dev/qa vs stage/prod tagging
-#   - Line 44-85: Remove disk space cleanup if not building large images
-#   - Line 108-114: Add/remove SSM parameters based on your infrastructure
+#   - Line 55: Timezone (default: America/New_York)
+#   - Line 77-115: Remove disk space cleanup if not building large images
+#   - Line 129-152: Add/remove SSM parameters based on your infrastructure
 #
 # =============================================================================
 
@@ -62,7 +61,6 @@ jobs:
       BATCH_GPU_UNITS: 4
       BATCH_MEMORY_UNITS: 190000
       TIER: ${{ inputs.tier }}
-      IMAGE_TIER: ${{ contains(fromJson('["dev","qa"]'), inputs.tier) && 'development' || 'release' }}
       CICD_ROLE_ARN: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/power-user-github-actions-cicd
 
     steps:
@@ -118,8 +116,8 @@ jobs:
           REPO=${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.$AWS_REGION.amazonaws.com/$APP
 
           echo "IMAGE_REPOSITORY=$REPO" >> $GITHUB_ENV
-          echo "BATCH_IMAGE=$REPO:$IMAGE_TIER-batch-worker-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
-          echo "BATCH_IMAGE_LATEST=$REPO:$IMAGE_TIER-batch-worker-${{ github.ref_name }}-latest" >> $GITHUB_ENV
+          echo "BATCH_IMAGE=$REPO:batch-worker-${{ github.ref_name }}-$TIMESTAMP" >> $GITHUB_ENV
+          echo "BATCH_IMAGE_LATEST=$REPO:batch-worker-${{ github.ref_name }}-latest" >> $GITHUB_ENV
           echo "ENVIRONMENT_TIER=${TIER^^}" >> $GITHUB_ENV
 
           if [[ "$TIER" == "dev" ]]; then
