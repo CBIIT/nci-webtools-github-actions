@@ -10,20 +10,27 @@
 #   - GitHub Environment vars: AWS_ACCOUNT_ID
 #   - ECR repository created
 #   - ECS cluster, services, and task definitions configured
-#   - SSM parameters stored at: /analysistools/{tier}/{app}/*
+#   - SSM parameters stored at: /analysistools/{tier}/{app}/*, including
+#     ecs_cpu_units and ecs_memory_units for the web task
+#   - Datadog SSM parameters: /analysistools/{tier}/datadog/api_key and
+#     /analysistools/{tier}/datadog/log_endpoint_host
+#   - Task execution role can read the SSM parameters and decrypt them if needed
+#   - Web and worker CloudWatch log groups and outbound access to Datadog
+#   - Enough task memory for the Datadog Agent (256 MiB reservation)
 #   - EFS filesystem and access point (if using shared storage)
 #
 # REQUIRED CUSTOMIZATION:
-#   - Line 55: Replace 'my-app' with your application name
-#   - Line 58: Update TASK_DEFINITION_TEMPLATE_PATH to match your repo structure
-#   - Line 63-64: Adjust ECS worker CPU/memory for your workload, or remove if retrieved from SSM parameter store
-#   - Line 99: Update SSM parameter path if not using '/analysistools/'
-#   - Line 141, 154: Verify docker file paths match your repository
+#   - Replace 'my-app' and set TASK_DEFINITION_TEMPLATE_PATH for your repository
+#   - Adjust ECS worker CPU/memory for your workload
+#   - Update SSM paths and Dockerfile paths to match your infrastructure
+#   - Adjust the Datadog site and team tags in both task definitions as needed
 #
 # OPTIONAL CUSTOMIZATION:
-#   - Line 80-88: Add/remove SSM parameters based on your infrastructure
-#   - Line 218-224: Adjust task definition retention (currently keeps 3 versions)
-#   - Line 96-100: Only export LOG_LEVEL if used in task definition or application
+#   - Add/remove SSM parameters and adjust task definition retention as needed
+#   - Instrument the application to send traces; the Agent alone does not do so
+#   - For Node.js, install dd-trace and initialize it before other modules; for
+#     compatible Node.js ESM apps, NODE_OPTIONS=--import dd-trace/initialize.mjs
+#   - The shared web task definition is also used by fargate-app-deploy.yml
 #
 # =============================================================================
 
@@ -103,6 +110,8 @@ jobs:
             ["ecs_web_task"]="ECS_WEB_TASK"
             ["ecs_web_service"]="ECS_WEB_SERVICE"
             ["ecs_worker_task"]="ECS_WORKER_TASK"
+            ["ecs_cpu_units"]="ECS_CPU_UNITS"
+            ["ecs_memory_units"]="ECS_MEMORY_UNITS"
             ["role_arn"]="ROLE_ARN"
             ["efs_filesystem_id"]="EFS_FILESYSTEM_ID"
             ["efs_access_point_id"]="EFS_ACCESS_POINT_ID"
@@ -159,32 +168,25 @@ jobs:
           cache-from: type=registry,ref=${{ env.FRONTEND_IMAGE_LATEST }}
           cache-to: type=inline
 
+      - name: Create rendered task definitions directory
+        run: mkdir -p rendered
+
       - name: Substitute web task definition variables
-        id: substitute-web-task-definition
         run: |
-          echo "Substituting web task definition variables"
-          envsubst < $TASK_DEFINITION_TEMPLATE_PATH/web.yml > web.yml
+          envsubst < "$TASK_DEFINITION_TEMPLATE_PATH/web.yml" > rendered/web.yml
+          echo "Rendered web task definition:"
+          cat rendered/web.yml
 
       - name: Substitute worker task definition variables
-        id: substitute-worker-task-definition
         run: |
-          echo "Substituting worker task definition variables"
-          envsubst < $TASK_DEFINITION_TEMPLATE_PATH/worker.yml > worker.yml
-
-      - name: Print rendered web task definition
-        run: |
-          echo "Rendered web Task Definition:"
-          cat web.yml
-
-      - name: Print rendered worker task definition
-        run: |
-          echo "Rendered Worker Task Definition:"
-          cat worker.yml
+          envsubst < "$TASK_DEFINITION_TEMPLATE_PATH/worker.yml" > rendered/worker.yml
+          echo "Rendered worker task definition:"
+          cat rendered/worker.yml
 
       - name: Register task definitions
         run: |
-          aws ecs register-task-definition --cli-input-yaml file://web.yml
-          aws ecs register-task-definition --cli-input-yaml file://worker.yml
+          aws ecs register-task-definition --cli-input-yaml file://rendered/web.yml
+          aws ecs register-task-definition --cli-input-yaml file://rendered/worker.yml
 
       - name: Update web service
         run: |
