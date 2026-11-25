@@ -27,9 +27,11 @@
 #
 # OPTIONAL CUSTOMIZATION:
 #   - Add/remove SSM parameters and adjust task definition retention as needed
-#   - Instrument the application to send traces; the Agent alone does not do so
-#   - For Node.js, install dd-trace and initialize it before other modules; for
-#     compatible Node.js ESM apps, NODE_OPTIONS=--import dd-trace/initialize.mjs
+#   - Backend and worker containers are configured with
+#     NODE_OPTIONS=--import dd-trace/initialize.mjs; install dd-trace in both
+#     Node.js images or remove NODE_OPTIONS when tracing is not used
+#   - Instrumentation requires compatible Node.js ESM applications; the Agent
+#     alone does not instrument application code
 #   - The shared web task definition is also used by fargate-app-deploy.yml
 #
 # =============================================================================

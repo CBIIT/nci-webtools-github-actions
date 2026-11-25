@@ -23,6 +23,8 @@
 #   - Line 80-88: Add/remove SSM parameters based on your infrastructure
 #   - Line 218-224: Adjust task definition retention (currently keeps 3 versions)
 #   - Line 87-92: Only export LOG_LEVEL if used in task definition or application
+#   - The shared backend task sets NODE_OPTIONS=--import dd-trace/initialize.mjs;
+#     install dd-trace in the Node.js image or remove NODE_OPTIONS if unused
 #
 # =============================================================================
 

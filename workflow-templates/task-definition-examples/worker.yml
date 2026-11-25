@@ -45,7 +45,7 @@ containerDefinitions:
       - name: DD_APM_ENABLED
         value: "true"
       - name: DD_TAGS
-        value: "project:${APP} tier:${TIER} team:analysis-tools"
+        value: "project:${APP} team:analysis-tools"
     secrets:
       - name: DD_API_KEY
         valueFrom: /analysistools/${TIER}/datadog/api_key
@@ -72,12 +72,12 @@ containerDefinitions:
       - containerName: datadog-agent
         condition: START
     dockerLabels:
-      com.datadoghq.tags.service: "${TIER}-${APP}-worker"
+      com.datadoghq.tags.service: "${APP}-worker"
       com.datadoghq.tags.env: "${TIER}"
       com.datadoghq.tags.version: "${GITHUB_SHA}"
     environment:
       - name: DD_SERVICE
-        value: "${TIER}-${APP}-worker"
+        value: "${APP}-worker"
       - name: DD_ENV
         value: "${TIER}"
       - name: DD_VERSION
@@ -85,7 +85,9 @@ containerDefinitions:
       - name: DD_LOGS_INJECTION
         value: "true"
       - name: DD_TAGS
-        value: "project:${APP},tier:${TIER},team:analysis-tools"
+        value: "project:${APP},team:analysis-tools"
+      - name: NODE_OPTIONS
+        value: "--import dd-trace/initialize.mjs"
       - name: AWS_DEFAULT_REGION
         value: "${AWS_REGION}"
       - name: APP_NAME
@@ -165,9 +167,9 @@ containerDefinitions:
         Name: datadog
         tls: "on"
         tls.verify: "on"
-        dd_service: "${TIER}-${APP}-worker"
+        dd_service: "${APP}-worker"
         dd_source: "nodejs"
-        dd_tags: "project:${APP},tier:${TIER},team:analysis-tools"
+        dd_tags: "env:${TIER},project:${APP},team:analysis-tools"
         provider: ecs
       secretOptions:
         - name: Host
