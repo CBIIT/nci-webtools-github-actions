@@ -11,6 +11,7 @@ import coverage_sheets as publisher
 ENV = {
     "COVERAGE_PROGRAM": "DCCPS", "COVERAGE_PROJECT": "JPSurv",
     "GITHUB_REPOSITORY": "CBIIT/nci-webtools-dccps-seer",
+    "COVERAGE_DEFAULT_BRANCH": "master",
     "GITHUB_REF_NAME": "master", "GITHUB_SHA": "abc123",
     "GITHUB_RUN_ID": "123456", "GITHUB_RUN_ATTEMPT": "1",
     "GITHUB_SERVER_URL": "https://github.com",
@@ -79,8 +80,22 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(row["measured_at"], original["measured_at"])
         self.assertEqual(row["covered_lines"], 80)
         self.assertIn("published_at", row)
+        self.assertEqual(row["default_branch"], "master")
 
-    @patch.object(publisher, "request_json", return_value={"values": [["wrong"]]})
+    @patch.object(publisher, "request_json")
+    def test_manual_dev_appends_default_branch(self, request):
+        with patch.dict(os.environ, {"GITHUB_REF_NAME": "dev"}):
+            record = self.record()
+        self.assertEqual((record["branch"], record["default_branch"]), ("dev", "master"))
+        request.side_effect = [{"values": [publisher.HEADERS]}, {"updates": {"updatedRows": 1}}]
+        publisher.publish(record, "sheet-id", "token")
+        _, url, _, body = request.call_args.args
+        self.assertIn("A%3AP:append", url)
+        values = body["values"][0]
+        self.assertEqual(len(values), 16)
+        self.assertEqual((values[5], values[-1]), ("dev", "master"))
+
+    @patch.object(publisher, "request_json", return_value={"values": [publisher.HEADERS[:-1]]})
     def test_wrong_header_never_writes(self, request):
         with self.assertRaisesRegex(ValueError, "header mismatch"):
             publisher.publish(self.record(), "sheet-id", "token")

@@ -59,6 +59,7 @@ jobs:
 
       - name: Prepare dashboard measurement
         env:
+          COVERAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           COVERAGE_COVERED_LINES: ${{ inputs.covered-lines }}
           COVERAGE_TOTAL_LINES: ${{ inputs.total-lines }}
           COVERAGE_MEASURED_AT: ${{ inputs.measured-at }}

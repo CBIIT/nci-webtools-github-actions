@@ -29,65 +29,76 @@ to the raw tab: it would double-count runs. Late uploads of older measurements
 cannot displace newer measurements. The publisher validates the schema and counts,
 retries transient API errors, and fails visibly on permanent publishing errors.
 
-This initial version does not carry forward missing months or backfill old data.
-Months without measurements are absent; do not interpret them as zero coverage.
-`is_carried_forward` is always false. The raw log grows with CI runs; monitor the
-Sheet's size and archive raw history if needed without losing monthly snapshots.
-
 ## 1. Create the private Sheet
 
 Enable the Google Sheets API in your Google Cloud project. Create a service
 account and share the spreadsheet with its email as **Editor**. Use a dedicated
 metrics spreadsheet because Sheets OAuth scope applies at spreadsheet level.
 
-Create two tabs named exactly `measurements` and `monthly`. Paste the following
-tab-separated header into cell A1 of **both** tabs (15 columns, A through O):
+### First-upload registration
+
+Each successful upload appends a raw row. The `repositories` formula creates one
+entry per repository, even when two runs append concurrently. It uses labels from
+the most recently measured run, the latest recorded GitHub default branch, and
+the earliest reporting month. The branch tested and the default branch are
+separate fields. Callers supply the same five workflow inputs as before.
+
+Paste this header in `measurements!A1` (US Sheet locale).
 
 ```text
-record_key	month	program	project	repository	branch	covered_lines	total_lines	measured_at	commit_sha	run_id	run_url	published_at	is_carried_forward	run_attempt
+record_key	month	program	project	repository	branch	covered_lines	total_lines	measured_at	commit_sha	run_id	run_url	published_at	is_carried_forward	run_attempt	default_branch
 ```
 
-In `monthly!A2`, paste the formula below using the comma-separator/US Sheet
-locale. It selects JPSurv's `master` rows before deduplicating. For other apps,
-the shared workflow accepts their default branch.
+The publisher checks A1:P1 before appending. Column P must be named
+`default_branch`. On a sheet with the original A:O header, add P1 once.
+Existing measurement rows can have an empty P cell.
+
+Use the same header in `repositories!A1:F1` and `repository_overrides!A1:F1`.
 
 ```text
-=IFNA(SORTN(SORT(FILTER(measurements!A2:O,measurements!A2:A<>"",(measurements!E2:E<>"CBIIT/nci-webtools-dccps-seer")+(measurements!F2:F="master")>0),9,FALSE,11,FALSE,15,FALSE,13,FALSE),9^9,2,1,TRUE),"")
+repository	program	project	reporting_branch	tracking_start_month	retirement_month
 ```
 
-The inner sort orders measurements newest first, with run ID, attempt, and
-publication time as tie breakers. SORTN mode 2 with the key column as its sort
-column selects one record per repository/month. Keep the spill area A2:O empty
-on `monthly`.
+Keep at most one override row per repository and fill only fields that need an
+explicit value. Format E:F as dates and use the first of the month. The
+retirement month is inclusive. To track a repo before its first upload, enter
+its labels, reporting branch, and tracking start here. Preserve JPSurv's
+historical reporting branch with `CBIIT/nci-webtools-dccps-seer` in column A and
+`master` in D. Move existing manual exceptions here before installing the
+formula. Keep the spill area in `repositories!A2:F` clear.
 
-Before onboarding more repositories, verify in the live Sheet:
+In `repositories!A2`, enter:
 
-1. Two runs for the same repo/month result in two raw rows but one monthly row.
-2. A second repo creates another monthly row and preserves the first repo.
-3. A later month preserves the previous month; uploading an old record does not
-   change a newer record for the same month.
-4. Monthly counts match the app's test coverage report.
+```text
+=LET(raw,measurements!A2:P,overrides,repository_overrides!A2:F,hist,IFNA(SORT(FILTER(raw,CHOOSECOLS(raw,5)<>""),9,FALSE,11,FALSE,15,FALSE,13,FALSE),MAKEARRAY(1,16,LAMBDA(i,j,""))),keys,VSTACK(CHOOSECOLS(hist,5),CHOOSECOLS(overrides,1)),IFNA(LET(repos,SORT(UNIQUE(FILTER(keys,keys<>""))),MAKEARRAY(ROWS(repos),6,LAMBDA(i,j,LET(repo,INDEX(repos,i),custom,IFNA(INDEX(FILTER(CHOOSECOLS(overrides,j),CHOOSECOLS(overrides,1)=repo,CHOOSECOLS(overrides,j)<>""),1),""),rows_for_repo,IFNA(FILTER(hist,CHOOSECOLS(hist,5)=repo),MAKEARRAY(1,16,LAMBDA(r,c,""))),first_month,INDEX(rows_for_repo,ROWS(rows_for_repo),2),IF(custom<>"",custom,SWITCH(j,1,repo,2,INDEX(rows_for_repo,1,3),3,INDEX(rows_for_repo,1,4),4,IFNA(INDEX(FILTER(CHOOSECOLS(rows_for_repo,16),CHOOSECOLS(rows_for_repo,16)<>""),1),INDEX(rows_for_repo,1,6)),5,IF(first_month="","",IF(ISNUMBER(first_month),first_month,DATEVALUE(first_month))),6,"")))))),""))
+```
 
 ### JPSurv branch tracking
 
-Apply the `monthly!A2` formula above before the first manual `dev` run. To
-compare branches, create a `monthly_by_branch` tab with the same A1:O1 header
-and paste the formula below into A2. It appends the branch to the
-repository/month key for deduplication and returns the existing 15 columns.
-Keep the spill area A2:O empty on this tab.
+Copy the first 15 measurement headers to `monthly_by_branch` and `monthly`.
+In `monthly_by_branch!A2`, select the newest run per repository, branch, and
+Eastern reporting month.
 
 ```text
 =IFNA(LET(raw_rows,FILTER(measurements!A2:O,measurements!A2:A<>""),keyed_rows,HSTACK(raw_rows,ARRAYFORMULA(CHOOSECOLS(raw_rows,1)&"|"&CHOOSECOLS(raw_rows,6))),snapshots,SORTN(SORT(keyed_rows,9,FALSE,11,FALSE,15,FALSE,13,FALSE),9^9,2,16,TRUE),ARRAY_CONSTRAIN(snapshots,ROWS(snapshots),15)),"")
 ```
 
+In `monthly!A2`, select each registered repository's official reporting branch.
+
+```text
+=IFNA(FILTER(monthly_by_branch!A2:O,monthly_by_branch!E2:E<>"",monthly_by_branch!F2:F=ARRAYFORMULA(IFNA(VLOOKUP(monthly_by_branch!E2:E,repositories!A2:D,4,FALSE),""))),"")
+```
+
 Use `monthly_by_branch` as the Data Studio source for branch comparisons and
 include `branch` as a chart dimension or filter. Keep the repository, project,
-and program totals on `monthly` so each repository contributes once per month.
+and program totals on the official branch views so each repository contributes once per month.
 
 ## 2. Set up Google WIF and the calling repo
 
 Set the required **Actions variables** in each calling repo, or share organization
-variables with participating repos. For repository variables, use
+variables with participating repos. GitHub resolves `vars` in the calling repo.
+Setting variables only in the shared workflow repo does not configure app runs.
+For repository variables, use
 **Settings → Secrets and variables → Actions → Variables**:
 
 - `COVERAGE_SHEET_ID`: the ID between `/d/` and `/edit` in the spreadsheet URL.
@@ -145,7 +156,7 @@ and [Google's WIF setup](https://docs.cloud.google.com/iam/docs/workload-identit
 ## 3. Connect Data Studio
 
 Use the standard Google Sheets connector, select this spreadsheet and the
-**monthly** worksheet, and enable the first row as field names. Keep the Sheet
+**monthly_filled** worksheet for last-known trends (or **monthly** for measured months), and enable the first row as field names. Keep the Sheet
 and report private; GitHub SSO does not govern access to the exported metrics.
 Choose report/data-source credentials and viewer permissions deliberately.
 
@@ -163,9 +174,10 @@ Choose report/data-source credentials and viewer permissions deliberately.
   not relative percent changes. Compare adjacent months at the same grouping.
 - Display measurement time separately from publication time so stale data is visible.
 
-Monthly totals include only repositories measured that month. If carry-forward
-becomes necessary, add it explicitly while preserving measurement timestamps
-and marking carried-forward rows; do not silently imply complete program coverage.
+The live workbook's `monthly_filled` tab uses the registry's tracking dates and
+official measurements. It retains line counts and the source measurement time
+in months marked **Carried forward**. **Never measured** rows have blank counts.
+Use `measurement_status` to report freshness alongside weighted coverage.
 
 ## Reusing this in another application
 
@@ -198,7 +210,7 @@ supports one coverage scope per repository. Multiple suites in one repository
 should produce a single combined line report before calling the workflow.
 
 Trigger a run on the app's default branch and compare the new `measurements`
-row with its native test report. For JPSurv, also verify that a manual `dev` run
+row with its native test report. Check column P against the GitHub default branch and verify that `repositories` contains one entry for the app. For JPSurv, also verify that a manual `dev` run
 creates a `dev` row in `monthly_by_branch` and that `monthly` still shows the
 `master` measurement for the same month.
 

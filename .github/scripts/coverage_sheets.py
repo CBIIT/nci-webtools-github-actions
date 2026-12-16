@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 HEADERS = [
     "record_key", "month", "program", "project", "repository", "branch",
     "covered_lines", "total_lines", "measured_at", "commit_sha", "run_id",
-    "run_url", "published_at", "is_carried_forward", "run_attempt",
+    "run_url", "published_at", "is_carried_forward", "run_attempt", "default_branch",
 ]
 
 
@@ -52,7 +52,7 @@ def validate_record(record):
         raise ValueError("Coverage requires 0 <= covered_lines <= total_lines and total_lines > 0")
     if record["run_attempt"] < 1 or not str(record["run_id"]).isdigit():
         raise ValueError("Invalid workflow run identity")
-    for field in ("program", "project", "branch", "commit_sha", "run_url"):
+    for field in ("program", "project", "branch", "default_branch", "commit_sha", "run_url"):
         if not isinstance(record[field], str) or not record[field].strip():
             raise ValueError(f"Missing {field}")
     if not re.fullmatch(r"[^/\s]+/[^/\s]+", record["repository"]):
@@ -87,6 +87,7 @@ def build_record(covered_lines, total_lines, measured_at):
         "project": required("COVERAGE_PROJECT"),
         "repository": repository,
         "branch": required("GITHUB_REF_NAME"),
+        "default_branch": required("COVERAGE_DEFAULT_BRANCH"),
         "covered_lines": covered_lines,
         "total_lines": total_lines,
         "measured_at": utc_timestamp(measurement),
@@ -123,12 +124,12 @@ def publish(record, sheet_id, token):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", sheet_id):
         raise ValueError("Expected a spreadsheet ID, not a URL")
     base = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/"
-    header_url = base + quote("'measurements'!A1:O1", safe="")
+    header_url = base + quote("'measurements'!A1:P1", safe="")
     header = request_json("GET", header_url, token)
     if header.get("values") != [HEADERS]:
         raise ValueError("measurements header mismatch; follow .github/coverage-dashboard.md")
     row = {**record, "published_at": utc_timestamp(datetime.now(timezone.utc))}
-    url = base + quote("'measurements'!A:O", safe="") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"
+    url = base + quote("'measurements'!A:P", safe="") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"
     result = request_json("POST", url, token, {"values": [[row[key] for key in HEADERS]]})
     if result.get("updates", {}).get("updatedRows") != 1:
         raise RuntimeError("Sheets API did not confirm a single appended measurement")
