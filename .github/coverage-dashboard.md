@@ -9,9 +9,11 @@ Each app runs its own tests and passes the counts to the workflow with `workflow
 For Vitest, the app takes `total.lines.covered` and `total.lines.total` from
 `coverage-summary.json`. Other test runners can pass equivalent executable-line
 counts. The caller decides which successful test job to depend on. The shared job
-checks the CBIIT owner ID, event, and default branch, then checks out the shared repo
-at the same commit as its workflow. It takes the app repository, branch, commit,
-and run identity from GitHub's caller context.
+checks the CBIIT owner ID and allows pushes and manual runs on the caller's
+default branch. It also allows manual runs on `dev` from
+`CBIIT/nci-webtools-dccps-seer`. The job checks out the shared repo at the same
+commit as its workflow and takes the app repository, branch, commit, and run
+identity from GitHub's caller context.
 
 Measurements use `owner/repo|YYYY-MM-01` as the logical repository/month key.
 The reporting month comes from the caller's measurement time in
@@ -20,7 +22,7 @@ The reporting month comes from the caller's measurement time in
 
 The uploader appends to the raw `measurements` tab so simultaneous uploads from
 different repositories can land independently. A formula
-in `monthly` retains the newest measurement for each repository/month. Repeated
+in `monthly` retains the newest dashboard measurement for each repository/month. Repeated
 uploads, including retries after ambiguous network failures, can create duplicate
 raw rows but never additional logical monthly records. Do not connect the report
 to the raw tab: it would double-count runs. Late uploads of older measurements
@@ -45,10 +47,12 @@ tab-separated header into cell A1 of **both** tabs (15 columns, A through O):
 record_key	month	program	project	repository	branch	covered_lines	total_lines	measured_at	commit_sha	run_id	run_url	published_at	is_carried_forward	run_attempt
 ```
 
-In `monthly!A2`, paste this formula (comma-separator/US Sheet locale):
+In `monthly!A2`, paste the formula below using the comma-separator/US Sheet
+locale. It selects JPSurv's `master` rows before deduplicating. For other apps,
+the shared workflow accepts their default branch.
 
 ```text
-=IFNA(SORTN(SORT(FILTER(measurements!A2:O,measurements!A2:A<>""),9,FALSE,11,FALSE,15,FALSE,13,FALSE),9^9,2,1,TRUE),"")
+=IFNA(SORTN(SORT(FILTER(measurements!A2:O,measurements!A2:A<>"",(measurements!E2:E<>"CBIIT/nci-webtools-dccps-seer")+(measurements!F2:F="master")>0),9,FALSE,11,FALSE,15,FALSE,13,FALSE),9^9,2,1,TRUE),"")
 ```
 
 The inner sort orders measurements newest first, with run ID, attempt, and
@@ -63,6 +67,22 @@ Before onboarding more repositories, verify in the live Sheet:
 3. A later month preserves the previous month; uploading an old record does not
    change a newer record for the same month.
 4. Monthly counts match the app's test coverage report.
+
+### JPSurv branch tracking
+
+Apply the `monthly!A2` formula above before the first manual `dev` run. To
+compare branches, create a `monthly_by_branch` tab with the same A1:O1 header
+and paste the formula below into A2. It appends the branch to the
+repository/month key for deduplication and returns the existing 15 columns.
+Keep the spill area A2:O empty on this tab.
+
+```text
+=IFNA(LET(raw_rows,FILTER(measurements!A2:O,measurements!A2:A<>""),keyed_rows,HSTACK(raw_rows,ARRAYFORMULA(CHOOSECOLS(raw_rows,1)&"|"&CHOOSECOLS(raw_rows,6))),snapshots,SORTN(SORT(keyed_rows,9,FALSE,11,FALSE,15,FALSE,13,FALSE),9^9,2,16,TRUE),ARRAY_CONSTRAIN(snapshots,ROWS(snapshots),15)),"")
+```
+
+Use `monthly_by_branch` as the Data Studio source for branch comparisons and
+include `branch` as a chart dimension or filter. Keep the repository, project,
+and program totals on `monthly` so each repository contributes once per month.
 
 ## 2. Set up Google WIF and the calling repo
 
@@ -93,13 +113,16 @@ short-lived Sheets OAuth token using WIF.
 
 For a provider dedicated to this publisher, restrict Google Cloud token exchange
 to the calling organization, allowed refs and events, and the reusable workflow
-identity. With callers using `@main` and default branches named `main` or `master`,
-an example provider condition is:
+identity. This example is for callers using `@main`, default branches named
+`main` or `master`, and manual JPSurv runs on `dev`.
 
 ```text
 assertion.repository_owner_id == '6399111' &&
-assertion.ref in ['refs/heads/master', 'refs/heads/main'] &&
 assertion.event_name in ['push', 'workflow_dispatch'] &&
+(assertion.ref in ['refs/heads/master', 'refs/heads/main'] ||
+ (assertion.repository == 'CBIIT/nci-webtools-dccps-seer' &&
+  assertion.event_name == 'workflow_dispatch' &&
+  assertion.ref == 'refs/heads/dev')) &&
 has(assertion.job_workflow_ref) &&
 assertion.job_workflow_ref == 'CBIIT/nci-webtools-github-actions/.github/workflows/publish-coverage.yml@refs/heads/main'
 ```
@@ -107,7 +130,8 @@ assertion.job_workflow_ref == 'CBIIT/nci-webtools-github-actions/.github/workflo
 Add allowed refs for repositories with other default branch names. For a
 SHA-pinned caller, match the `job_workflow_ref` it sends or allow the approved
 `job_workflow_sha` while also checking the workflow path.
-Protect `main` when using it as the shared workflow reference.
+Protect `main` when using it as the shared workflow reference and protect
+JPSurv's `dev` branch when it can publish to the dashboard.
 
 Land the shared workflow first. Migrate the app callers and verify a default-branch
 run appends a row before requiring the reusable workflow claim on the existing
@@ -174,8 +198,9 @@ supports one coverage scope per repository. Multiple suites in one repository
 should produce a single combined line report before calling the workflow.
 
 Trigger a run on the app's default branch and compare the new `measurements`
-row with its native test report. A non-default branch or PR run should leave the
-Sheet untouched.
+row with its native test report. For JPSurv, also verify that a manual `dev` run
+creates a `dev` row in `monthly_by_branch` and that `monthly` still shows the
+`master` measurement for the same month.
 
 Local publisher checks (no Google credentials required):
 
