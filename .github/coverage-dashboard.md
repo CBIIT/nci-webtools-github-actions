@@ -49,11 +49,9 @@ Paste this header in `measurements!A1` (US Sheet locale).
 record_key	month	program	project	repository	branch	covered_lines	total_lines	measured_at	commit_sha	run_id	run_url	published_at	is_carried_forward	run_attempt	default_branch
 ```
 
-For an existing 15-column Sheet, add only `default_branch` in P1. Keep A:O and
-all historical rows. The new publisher accepts either layout and appends the
-columns available. Older versions read and write A:O, so they can run during
-rollout. For legacy data without a recorded default branch, the registry uses
-the observed branch unless an override supplies the reporting branch.
+The publisher checks A1:P1 before appending. Column P must be named
+`default_branch`. On a sheet with the original A:O header, add P1 once.
+Existing measurement rows can have an empty P cell.
 
 Use the same header in `repositories!A1:F1` and `repository_overrides!A1:F1`.
 
@@ -98,7 +96,9 @@ and program totals on the official branch views so each repository contributes o
 ## 2. Set up Google WIF and the calling repo
 
 Set the required **Actions variables** in each calling repo, or share organization
-variables with participating repos. For repository variables, use
+variables with participating repos. GitHub resolves `vars` in the calling repo.
+Setting variables only in the shared workflow repo does not configure app runs.
+For repository variables, use
 **Settings → Secrets and variables → Actions → Variables**:
 
 - `COVERAGE_SHEET_ID`: the ID between `/d/` and `/edit` in the spreadsheet URL.

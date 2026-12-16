@@ -17,12 +17,11 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 
-LEGACY_HEADERS = [
+HEADERS = [
     "record_key", "month", "program", "project", "repository", "branch",
     "covered_lines", "total_lines", "measured_at", "commit_sha", "run_id",
-    "run_url", "published_at", "is_carried_forward", "run_attempt",
+    "run_url", "published_at", "is_carried_forward", "run_attempt", "default_branch",
 ]
-HEADERS = [*LEGACY_HEADERS, "default_branch"]
 
 
 def required(name):
@@ -127,15 +126,11 @@ def publish(record, sheet_id, token):
     base = f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/"
     header_url = base + quote("'measurements'!A1:P1", safe="")
     header = request_json("GET", header_url, token)
-    if header.get("values") == [HEADERS]:
-        columns, end = HEADERS, "P"
-    elif header.get("values") == [LEGACY_HEADERS]:
-        columns, end = LEGACY_HEADERS, "O"
-    else:
+    if header.get("values") != [HEADERS]:
         raise ValueError("measurements header mismatch; follow .github/coverage-dashboard.md")
     row = {**record, "published_at": utc_timestamp(datetime.now(timezone.utc))}
-    url = base + quote(f"'measurements'!A:{end}", safe="") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"
-    result = request_json("POST", url, token, {"values": [[row[key] for key in columns]]})
+    url = base + quote("'measurements'!A:P", safe="") + ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS"
+    result = request_json("POST", url, token, {"values": [[row[key] for key in HEADERS]]})
     if result.get("updates", {}).get("updatedRows") != 1:
         raise RuntimeError("Sheets API did not confirm a single appended measurement")
     return result

@@ -83,23 +83,19 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(row["default_branch"], "master")
 
     @patch.object(publisher, "request_json")
-    def test_manual_dev_keeps_default_branch_and_supports_legacy_sheet(self, request):
+    def test_manual_dev_appends_default_branch(self, request):
         with patch.dict(os.environ, {"GITHUB_REF_NAME": "dev"}):
             record = self.record()
         self.assertEqual((record["branch"], record["default_branch"]), ("dev", "master"))
-        for headers, last_column in [(publisher.LEGACY_HEADERS, "O"), (publisher.HEADERS, "P")]:
-            with self.subTest(last_column=last_column):
-                request.side_effect = [{"values": [headers]}, {"updates": {"updatedRows": 1}}]
-                publisher.publish(record, "sheet-id", "token")
-                _, url, _, body = request.call_args.args
-                self.assertIn(f"A%3A{last_column}:append", url)
-                values = body["values"][0]
-                self.assertEqual(len(values), len(headers))
-                self.assertEqual(values[5], "dev")
-                if last_column == "P":
-                    self.assertEqual(values[-1], "master")
+        request.side_effect = [{"values": [publisher.HEADERS]}, {"updates": {"updatedRows": 1}}]
+        publisher.publish(record, "sheet-id", "token")
+        _, url, _, body = request.call_args.args
+        self.assertIn("A%3AP:append", url)
+        values = body["values"][0]
+        self.assertEqual(len(values), 16)
+        self.assertEqual((values[5], values[-1]), ("dev", "master"))
 
-    @patch.object(publisher, "request_json", return_value={"values": [["wrong"]]})
+    @patch.object(publisher, "request_json", return_value={"values": [publisher.HEADERS[:-1]]})
     def test_wrong_header_never_writes(self, request):
         with self.assertRaisesRegex(ValueError, "header mismatch"):
             publisher.publish(self.record(), "sheet-id", "token")
