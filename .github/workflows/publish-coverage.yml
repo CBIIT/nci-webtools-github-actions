@@ -1,0 +1,82 @@
+name: Publish coverage to dashboard Sheet
+
+on:
+  workflow_call:
+    inputs:
+      covered-lines:
+        description: Covered executable lines
+        required: true
+        type: string
+      total-lines:
+        description: Total executable lines
+        required: true
+        type: string
+      measured-at:
+        description: ISO 8601 timestamp with timezone, captured when coverage was generated
+        required: true
+        type: string
+      program:
+        description: Program label in the dashboard
+        required: true
+        type: string
+      project:
+        description: Project label in the dashboard
+        required: true
+        type: string
+
+jobs:
+  publish:
+    name: Publish monthly line coverage
+    if: >-
+      ${{ github.repository_owner_id == '6399111' &&
+          (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out shared publisher
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+
+      - name: Validate dashboard configuration
+        env:
+          PROVIDER: ${{ vars.COVERAGE_WIF_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.COVERAGE_SERVICE_ACCOUNT }}
+          SHEET_ID: ${{ vars.COVERAGE_SHEET_ID }}
+        run: |
+          if [[ -z "$PROVIDER" || -z "$SERVICE_ACCOUNT" || ! "$SHEET_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo '::error::Set COVERAGE_WIF_PROVIDER, COVERAGE_SERVICE_ACCOUNT, and COVERAGE_SHEET_ID in the calling repository or organization'
+            exit 1
+          fi
+
+      - name: Prepare dashboard measurement
+        env:
+          COVERAGE_COVERED_LINES: ${{ inputs.covered-lines }}
+          COVERAGE_TOTAL_LINES: ${{ inputs.total-lines }}
+          COVERAGE_MEASURED_AT: ${{ inputs.measured-at }}
+          COVERAGE_PROGRAM: ${{ inputs.program }}
+          COVERAGE_PROJECT: ${{ inputs.project }}
+        run: python3 .github/scripts/coverage_sheets.py build "$RUNNER_TEMP/dashboard-record.json"
+
+      - name: Authenticate with Workload Identity Federation
+        id: wif
+        uses: google-github-actions/auth@v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.COVERAGE_WIF_PROVIDER }}
+          service_account: ${{ vars.COVERAGE_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/spreadsheets
+          create_credentials_file: false
+          export_environment_variables: false
+
+      - name: Append coverage measurement
+        env:
+          GOOGLE_ACCESS_TOKEN: ${{ steps.wif.outputs.access_token }}
+          COVERAGE_SHEET_ID: ${{ vars.COVERAGE_SHEET_ID }}
+        run: python3 .github/scripts/coverage_sheets.py publish "$RUNNER_TEMP/dashboard-record.json"
