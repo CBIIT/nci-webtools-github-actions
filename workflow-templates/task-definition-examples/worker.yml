@@ -166,7 +166,6 @@ containerDefinitions:
       options:
         Name: datadog
         tls: "on"
-        tls.verify: "on"
         dd_service: "${APP}-worker"
         dd_source: "nodejs"
         dd_tags: "env:${TIER},project:${APP},team:analysis-tools"
