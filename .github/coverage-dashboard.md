@@ -11,7 +11,7 @@ For Vitest, the app takes `total.lines.covered` and `total.lines.total` from
 counts. The caller decides which successful test job to depend on. The shared job
 checks the CBIIT owner ID and allows pushes and manual runs on the caller's
 default branch. It also allows manual runs on `dev` from
-`CBIIT/nci-webtools-dccps-seer`. The job checks out the shared repo at the same
+`CBIIT/nci-webtools-dccps-seer` and `CBIIT/nci-webtools-dceg-risk-assessment`. The job checks out the shared repo at the same
 commit as its workflow and takes the app repository, branch, commit, and run
 identity from GitHub's caller context.
 
@@ -125,13 +125,13 @@ short-lived Sheets OAuth token using WIF.
 For a provider dedicated to this publisher, restrict Google Cloud token exchange
 to the calling organization, allowed refs and events, and the reusable workflow
 identity. This example is for callers using `@main`, default branches named
-`main` or `master`, and manual JPSurv runs on `dev`.
+`main` or `master`, and manual JPSurv and Risk Assessment Tools runs on `dev`.
 
 ```text
 assertion.repository_owner_id == '6399111' &&
 assertion.event_name in ['push', 'workflow_dispatch'] &&
 (assertion.ref in ['refs/heads/master', 'refs/heads/main'] ||
- (assertion.repository == 'CBIIT/nci-webtools-dccps-seer' &&
+ (assertion.repository in ['CBIIT/nci-webtools-dccps-seer', 'CBIIT/nci-webtools-dceg-risk-assessment'] &&
   assertion.event_name == 'workflow_dispatch' &&
   assertion.ref == 'refs/heads/dev')) &&
 has(assertion.job_workflow_ref) &&
@@ -142,7 +142,7 @@ Add allowed refs for repositories with other default branch names. For a
 SHA-pinned caller, match the `job_workflow_ref` it sends or allow the approved
 `job_workflow_sha` while also checking the workflow path.
 Protect `main` when using it as the shared workflow reference and protect
-JPSurv's `dev` branch when it can publish to the dashboard.
+the `dev` branch of JPSurv and of Risk Assessment Tools when it can publish to the dashboard.
 
 Land the shared workflow first. Migrate the app callers and verify a default-branch
 run appends a row before requiring the reusable workflow claim on the existing
